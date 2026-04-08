@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Casier{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-grid-3x3"></i> Casier</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-wine btn-sm" onclick="openZoneModal()">
+            <i class="bi bi-plus"></i> Nouvelle zone
+        </button>
+        <button class="btn btn-wine btn-sm d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#unplacedPanel">
+            <i class="bi bi-list"></i> Bouteilles
+        </button>
+    </div>
+</div>
+
+<div class="row g-3">
+    <!-- Zones -->
+    <div class="col-md-9">
+        {% for zone in zones %}
+        {% set grid = zone_grids[zone.id] %}
+        {% set filled = grid | length %}
+        {% set total_slots = zone.rows * zone.cols %}
+        <div class="card wine-card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    <i class="{{ ZONE_ICONS.get(zone.zone_type, 'bi-box') }}"></i>
+                    {{ zone.name }}
+                    <span class="badge bg-light text-dark ms-1" style="font-weight:400; font-size:0.75rem;">{{ zone.rows }}&times;{{ zone.cols }}</span>
+                </span>
+                <span class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-light zone-header-btn"
+                            onclick="openZoneModal({{ zone.id }}, '{{ zone.name }}', '{{ zone.zone_type }}', {{ zone.rows }}, {{ zone.cols }})"
+                            title="Modifier">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-light zone-header-btn"
+                            onclick="deleteZone({{ zone.id }}, '{{ zone.name }}')"
+                            title="Supprimer">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="rack-wrapper">
+                    <div style="display: grid; grid-template-columns: 30px repeat({{ zone.cols }}, 1fr); gap: 3px;">
+                        <div></div>
+                        {% for c in range(zone.cols) %}
+                        <div class="rack-label">{{ c + 1 }}</div>
+                        {% endfor %}
+
+                        {% for r in range(zone.rows) %}
+                        <div class="rack-label">{{ r + 1 }}</div>
+                        {% for c in range(zone.cols) %}
+                        {% set key = r ~ ',' ~ c %}
+                        {% if key in grid %}
+                        {% set cell = grid[key] %}
+                        <div class="rack-cell rack-cell-filled wine-color-bg-{{ cell.color }}"
+                             data-zone-id="{{ zone.id }}" data-row="{{ r }}" data-col="{{ c }}" data-filled="1"
+                             data-wine-id="{{ cell.wine_id }}" data-name="{{ cell.name }}"
+                             data-vintage="{{ cell.vintage or '' }}" data-producer="{{ cell.producer or '' }}"
+                             data-rating="{{ cell.vivino_rating or '' }}" data-color="{{ cell.color }}"
+                             draggable="true" title="{{ cell.name }}{% if cell.vintage %} {{ cell.vintage }}{% endif %}">
+                            {{ cell.name[:8] }}{% if cell.vintage %}<br>{{ cell.vintage }}{% endif %}
+                        </div>
+                        {% else %}
+                        <div class="rack-cell rack-cell-empty"
+                             data-zone-id="{{ zone.id }}" data-row="{{ r }}" data-col="{{ c }}" data-filled="0">
+                            +
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer bg-transparent border-0 py-1 px-3">
+                <small class="text-muted">
+                    <i class="bi bi-grid-3x3"></i> {{ filled }}/{{ total_slots }} emplacements
+                </small>
+            </div>
+        </div>
+        {% endfor %}
+
+        {% if not zones %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-grid-3x3" style="font-size: 3rem;"></i>
+            <p class="mt-2">Aucune zone configuree.</p>
+            <button class="btn btn-wine" onclick="openZoneModal()">
+                <i class="bi bi-plus-circle"></i> Creer une zone
+            </button>
+        </div>
+        {% endif %}
+
+        <!-- Global stats -->
+        {% if zones %}
+        <div class="d-flex gap-3 small text-muted">
+            <span><i class="bi bi-box-seam"></i> {{ unplaced | length }} vin(s) a placer</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Unplaced Wines (desktop sidebar) -->
+    <div class="col-md-3 d-none d-md-block">
+        <div class="card wine-card">
+            <div class="card-header"><i class="bi bi-box-seam"></i> Bouteilles a placer</div>
+            <div class="card-body p-2" style="max-height: 70vh; overflow-y: auto;">
+                {% if unplaced %}
+                {% for w in unplaced %}
+                <div class="rack-unplaced-item mb-2 d-flex align-items-center gap-2"
+                     data-wine-id="{{ w.id }}" data-color="{{ w.color }}">
+                    <span class="wine-color-dot wine-color-{{ w.color }}"></span>
+                    <div class="flex-fill min-width-0">
+                        <div class="text-truncate small fw-bold">{{ w.name }}</div>
+                        <div class="small text-muted">
+                            {% if w.vintage %}{{ w.vintage }} &middot; {% endif %}
+                            {{ w.quantity - w.placed }} restante(s)
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <p class="text-muted small text-center mb-0">Toutes les bouteilles sont placees</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Offcanvas for mobile -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="unplacedPanel">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">Bouteilles a placer</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body p-2">
+        {% for w in unplaced %}
+        <div class="rack-unplaced-item mb-2 d-flex align-items-center gap-2"
+             data-wine-id="{{ w.id }}" data-color="{{ w.color }}">
+            <span class="wine-color-dot wine-color-{{ w.color }}"></span>
+            <div class="flex-fill min-width-0">
+                <div class="text-truncate small fw-bold">{{ w.name }}</div>
+                <div class="small text-muted">
+                    {% if w.vintage %}{{ w.vintage }} &middot; {% endif %}
+                    {{ w.quantity - w.placed }} restante(s)
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Zone Modal -->
+<div class="modal fade" id="zoneModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="zoneModalTitle">Nouvelle zone</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="zoneId">
+                <div class="mb-3">
+                    <label class="form-label">Nom</label>
+                    <input type="text" class="form-control" id="zoneName" placeholder="Ex: Frigo Bordeaux">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Type</label>
+                    <select class="form-select" id="zoneType">
+                        <option value="casier">Casier</option>
+                        <option value="frigo">Frigo a vin</option>
+                        <option value="etagere">Etagere</option>
+                        <option value="autre">Autre</option>
+                    </select>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label">Rangees</label>
+                        <input type="number" class="form-control" id="zoneRows" value="6" min="1" max="20">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Colonnes</label>
+                        <input type="number" class="form-control" id="zoneCols" value="10" min="1" max="20">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-wine" onclick="saveZone()">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='rack.js') }}"></script>
+{% endblock %}

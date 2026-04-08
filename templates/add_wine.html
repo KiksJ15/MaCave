@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Ajouter un vin{% endblock %}
+
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-plus-circle"></i> Ajouter un vin</h4>
+
+<!-- Camera / Photo Section -->
+<div class="card wine-card mb-3">
+    <div class="card-header">
+        <i class="bi bi-camera"></i> Photo de l'etiquette
+        <button type="button" class="btn btn-sm btn-outline-light float-end" id="btnToggleCamera">
+            <i class="bi bi-camera-video"></i> Camera
+        </button>
+    </div>
+    <div class="card-body">
+        <div id="cameraSection" style="display:none;">
+            <video id="cameraVideo" autoplay playsinline class="w-100 rounded mb-2" style="max-height:300px; object-fit:cover;"></video>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-wine flex-fill" id="btnCapture">
+                    <i class="bi bi-camera"></i> Capturer
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="btnFlip">
+                    <i class="bi bi-arrow-repeat"></i>
+                </button>
+            </div>
+        </div>
+        <canvas id="captureCanvas" style="display:none;"></canvas>
+        <div id="photoPreview" style="display:none;" class="text-center">
+            <img id="previewImg" class="img-fluid rounded mb-2" style="max-height:200px;">
+            <div class="d-flex gap-2 justify-content-center">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnRetake">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reprendre
+                </button>
+                <button type="button" class="btn btn-sm btn-wine" id="btnRunOCR">
+                    <i class="bi bi-search"></i> Lire l'etiquette
+                </button>
+            </div>
+        </div>
+        <div id="ocrResult" style="display:none;" class="mt-2">
+            <small class="text-muted">Texte detecte :</small>
+            <pre id="ocrText" class="bg-light p-2 rounded small"></pre>
+        </div>
+    </div>
+</div>
+
+<!-- Vivino Search -->
+<div class="card wine-card mb-3">
+    <div class="card-header"><i class="bi bi-search"></i> Recherche Vivino</div>
+    <div class="card-body">
+        <div class="input-group">
+            <input type="text" class="form-control" id="vivinoSearch" placeholder="Nom du vin, domaine...">
+            <button class="btn btn-wine" type="button" id="btnVivinoSearch">
+                <i class="bi bi-search"></i>
+            </button>
+        </div>
+        <div id="vivinoResults" class="mt-2"></div>
+        <div id="vivinoLoading" style="display:none;" class="text-center mt-2">
+            <div class="spinner-border spinner-border-sm text-secondary"></div> Recherche...
+        </div>
+    </div>
+</div>
+
+<!-- Wine Form -->
+<form method="POST" action="{{ url_for('add_wine') }}" enctype="multipart/form-data" id="wineForm">
+    <input type="hidden" name="photo_data" id="photoData">
+    <input type="hidden" name="label_photo_data" id="labelPhotoData">
+    <input type="hidden" name="vivino_id" id="vivinoId">
+    <input type="hidden" name="vivino_data" id="vivinoData">
+
+    <!-- Identity -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-tag"></i> Identite</div>
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Nom du vin *</label>
+                <input type="text" class="form-control" name="name" id="wineName" required>
+            </div>
+            <div class="row g-2">
+                <div class="col-8">
+                    <label class="form-label">Producteur</label>
+                    <input type="text" class="form-control" name="producer" id="wineProducer">
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Millesime</label>
+                    <input type="number" class="form-control" name="vintage" id="wineVintage" min="1900" max="2030">
+                </div>
+            </div>
+            <div class="row g-2 mt-1">
+                <div class="col-6">
+                    <label class="form-label">Couleur</label>
+                    <select class="form-select" name="color" id="wineColor">
+                        <option value="rouge" selected>Rouge</option>
+                        <option value="blanc">Blanc</option>
+                        <option value="rose">Rose</option>
+                        <option value="effervescent">Effervescent</option>
+                        <option value="moelleux">Moelleux/Liquoreux</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Type</label>
+                    <input type="text" class="form-control" name="wine_type" placeholder="Sec, demi-sec...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Origin -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-geo"></i> Origine</div>
+        <div class="card-body">
+            <div class="mb-2">
+                <label class="form-label">Appellation</label>
+                <input type="text" class="form-control" name="appellation" id="wineAppellation" placeholder="AOC, AOP...">
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">Region</label>
+                    <input type="text" class="form-control" name="region" id="wineRegion" list="regionList" placeholder="Bordeaux, Bourgogne...">
+                    <datalist id="regionList">
+                        {% for r in regions %}
+                        <option value="{{ r.name }}">{{ r.country }}</option>
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Pays</label>
+                    <input type="text" class="form-control" name="country" id="wineCountry" value="France">
+                </div>
+            </div>
+            <div class="mt-2">
+                <label class="form-label">Sous-region</label>
+                <input type="text" class="form-control" name="sub_region" placeholder="Medoc, Cote de Nuits...">
+            </div>
+        </div>
+    </div>
+
+    <!-- Cepages -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-flower1"></i> Cepages</div>
+        <div class="card-body">
+            <div id="grapesContainer">
+                <div class="input-group mb-2">
+                    <input type="text" class="form-control" name="grapes" placeholder="Cabernet Sauvignon, Merlot...">
+                    <button type="button" class="btn btn-outline-secondary btn-add-grape">
+                        <i class="bi bi-plus"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vivino / Rating -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-star"></i> Notes</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-4">
+                    <label class="form-label">Vivino</label>
+                    <input type="number" class="form-control" name="vivino_rating" id="wineVivinoRating" step="0.1" min="0" max="5">
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Nb avis</label>
+                    <input type="number" class="form-control" name="vivino_ratings_count" id="wineVivinoCount">
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Ma note</label>
+                    <input type="number" class="form-control" name="personal_rating" step="0.5" min="0" max="5">
+                </div>
+            </div>
+            <div class="mt-2">
+                <label class="form-label">Lien Vivino</label>
+                <input type="url" class="form-control" name="vivino_url" id="wineVivinoUrl" placeholder="https://www.vivino.com/...">
+            </div>
+        </div>
+    </div>
+
+    <!-- Drinking Window -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-calendar-range"></i> Fenetre de degustation</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">A partir de</label>
+                    <input type="number" class="form-control" name="drink_from" id="wineDrinkFrom" min="2000" max="2080" placeholder="2025">
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Jusqu'a</label>
+                    <input type="number" class="form-control" name="drink_until" id="wineDrinkUntil" min="2000" max="2080" placeholder="2035">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Inventory & Storage -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-box-seam"></i> Stock & Emplacement</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-4">
+                    <label class="form-label">Quantite</label>
+                    <input type="number" class="form-control" name="quantity" value="1" min="0">
+                </div>
+                <div class="col-8">
+                    <label class="form-label">Emplacement</label>
+                    <input type="text" class="form-control" name="cellar_location" placeholder="Etagere A, rangee 3...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Purchase -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-cart"></i> Achat</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-4">
+                    <label class="form-label">Prix</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="purchase_price" step="0.01" min="0">
+                        <span class="input-group-text">&#8364;</span>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Date</label>
+                    <input type="date" class="form-control" name="purchase_date">
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Lieu</label>
+                    <input type="text" class="form-control" name="purchase_place" placeholder="Caviste...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notes & Pairings -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-chat-text"></i> Notes & Accords</div>
+        <div class="card-body">
+            <div class="mb-2">
+                <label class="form-label">Accords mets</label>
+                <div id="pairingsContainer">
+                    <div class="input-group mb-2">
+                        <input type="text" class="form-control" name="pairings" placeholder="Agneau, fromage...">
+                        <button type="button" class="btn btn-outline-secondary btn-add-pairing">
+                            <i class="bi bi-plus"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <label class="form-label">Notes personnelles</label>
+                <textarea class="form-control" name="personal_notes" rows="3" placeholder="Vos impressions..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- Photo Upload Alternative -->
+    <div class="card wine-card mb-3">
+        <div class="card-header"><i class="bi bi-image"></i> Photo (fichier)</div>
+        <div class="card-body">
+            <input type="file" class="form-control" name="photo_file" accept="image/*">
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-wine btn-lg w-100 mb-4">
+        <i class="bi bi-check-lg"></i> Ajouter a la cave
+    </button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='add_wine.js') }}"></script>
+{% endblock %}

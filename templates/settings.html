@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Parametres{% endblock %}
+
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-gear"></i> Parametres</h4>
+
+<form method="POST" action="{{ url_for('settings') }}">
+    <div class="card wine-card mb-3">
+        <div class="card-header">Configuration</div>
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Nom de la cave</label>
+                <input type="text" class="form-control" name="cellar_name" value="{{ config.get('cellar_name', 'MaCave') }}" placeholder="MaCave">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Proprietaire</label>
+                <input type="text" class="form-control" name="owner_name" value="{{ config.get('owner_name', '') }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Pays par defaut</label>
+                <input type="text" class="form-control" name="default_country" value="{{ config.get('default_country', 'France') }}">
+            </div>
+        </div>
+    </div>
+    <button type="submit" class="btn btn-wine">
+        <i class="bi bi-check-lg"></i> Sauvegarder
+    </button>
+</form>
+
+<!-- Info -->
+<div class="card wine-card mt-4">
+    <div class="card-header">Informations</div>
+    <div class="card-body">
+        <table class="table table-sm mb-0">
+            <tr>
+                <td class="text-muted">Stockage</td>
+                <td>
+                    {% if is_cloud %}
+                    <span class="badge bg-success">Cloud R2</span>
+                    {% else %}
+                    <span class="badge bg-secondary">Local</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <td class="text-muted">Base de donnees</td>
+                <td><code>{{ db_path }}</code></td>
+            </tr>
+        </table>
+    </div>
+</div>
+
+<!-- Export -->
+<div class="card wine-card mt-3">
+    <div class="card-header">Export</div>
+    <div class="card-body">
+        <a href="{{ url_for('api_export') }}" class="btn btn-outline-secondary" target="_blank">
+            <i class="bi bi-download"></i> Exporter en JSON
+        </a>
+    </div>
+</div>
+{% endblock %}

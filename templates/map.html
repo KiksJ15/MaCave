@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Carte{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+    #wineMap { height: calc(100vh - 120px); width: 100%; border-radius: 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-geo-alt"></i> Carte des vins</h4>
+<div id="wineMap"></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const markers = {{ markers | safe }};
+
+const map = L.map('wineMap').setView([46.5, 2.5], 6);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 18,
+}).addTo(map);
+
+const colorMap = {
+    rouge: '#8B1A1A',
+    blanc: '#C5A14E',
+    rose: '#DB7093',
+    effervescent: '#DAA520',
+    moelleux: '#D4A574',
+};
+
+markers.forEach(m => {
+    const radius = Math.min(Math.max(m.bottles * 3, 10), 40);
+    const circle = L.circleMarker([m.lat, m.lng], {
+        radius: radius,
+        fillColor: '#722F37',
+        color: '#2C0A13',
+        weight: 2,
+        fillOpacity: 0.7,
+    }).addTo(map);
+
+    let popup = `<div style="min-width: 150px;">`;
+    popup += `<h6 style="margin: 0 0 5px; color: #722F37;">${m.name}</h6>`;
+    popup += `<div style="color: #666; font-size: 12px;">${m.country}</div>`;
+    popup += `<hr style="margin: 5px 0;">`;
+    popup += `<div><strong>${m.bottles}</strong> bouteille${m.bottles > 1 ? 's' : ''}</div>`;
+    popup += `<div>${m.wines} reference${m.wines > 1 ? 's' : ''}</div>`;
+    if (m.avg_rating) {
+        popup += `<div>Note moy. <strong>${m.avg_rating}/5</strong></div>`;
+    }
+    popup += `<a href="/cellar?region=${encodeURIComponent(m.name)}" class="btn btn-sm btn-outline-dark mt-2 w-100">Voir les vins</a>`;
+    popup += `</div>`;
+
+    circle.bindPopup(popup);
+});
+
+// Auto-fit to markers
+if (markers.length > 0) {
+    const bounds = L.latLngBounds(markers.map(m => [m.lat, m.lng]));
+    map.fitBounds(bounds, { padding: [50, 50] });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Ma Cave{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-grid-3x3-gap"></i> Ma Cave</h4>
+    <a href="{{ url_for('add_wine') }}" class="btn btn-wine btn-sm">
+        <i class="bi bi-plus"></i> Ajouter
+    </a>
+</div>
+
+<!-- Filters -->
+<div class="card wine-card mb-3">
+    <div class="card-body py-2">
+        <form method="GET" action="{{ url_for('cellar') }}" id="filterForm">
+            <!-- Color pills -->
+            <div class="mb-2 d-flex flex-wrap gap-1">
+                <a href="{{ url_for('cellar', q=filters.q or '', region=filters.region or '', sort=filters.sort or 'name', in_stock=filters.in_stock or '1', color='') }}" class="btn btn-sm {% if not filters.color %}btn-wine{% else %}btn-outline-secondary{% endif %}">
+                    Tous
+                </a>
+                {% for c in ['rouge', 'blanc', 'rose', 'effervescent', 'moelleux'] %}
+                <a href="{{ url_for('cellar', q=filters.q or '', region=filters.region or '', sort=filters.sort or 'name', in_stock=filters.in_stock or '1', color=c) }}" class="btn btn-sm {% if filters.color == c %}wine-color-btn-{{ c }}{% else %}btn-outline-secondary{% endif %}">
+                    {{ COLOR_LABELS.get(c, c) }}
+                </a>
+                {% endfor %}
+            </div>
+
+            <div class="row g-2">
+                <div class="col-6 col-md-3">
+                    <input type="text" class="form-control form-control-sm" name="q" value="{{ filters.q or '' }}" placeholder="Rechercher...">
+                </div>
+                <div class="col-6 col-md-2">
+                    <select class="form-select form-select-sm" name="region" onchange="this.form.submit()">
+                        <option value="">Region...</option>
+                        {% for r in regions %}
+                        <option value="{{ r.region }}" {% if filters.region == r.region %}selected{% endif %}>{{ r.region }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <select class="form-select form-select-sm" name="sort" onchange="this.form.submit()">
+                        <option value="name" {% if filters.sort == 'name' %}selected{% endif %}>Nom</option>
+                        <option value="vintage" {% if filters.sort == 'vintage' %}selected{% endif %}>Millesime</option>
+                        <option value="rating" {% if filters.sort == 'rating' %}selected{% endif %}>Note</option>
+                        <option value="drink_until" {% if filters.sort == 'drink_until' %}selected{% endif %}>A boire</option>
+                        <option value="recent" {% if filters.sort == 'recent' %}selected{% endif %}>Recent</option>
+                        <option value="price" {% if filters.sort == 'price' %}selected{% endif %}>Prix</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <button type="submit" class="btn btn-sm btn-wine w-100">
+                        <i class="bi bi-funnel"></i> Filtrer
+                    </button>
+                </div>
+            </div>
+            <input type="hidden" name="color" value="{{ filters.color or '' }}">
+            <input type="hidden" name="in_stock" value="{{ filters.in_stock or '1' }}">
+        </form>
+    </div>
+</div>
+
+<!-- Wine Count -->
+<p class="text-muted small mb-2">{{ wines|length }} vin{{ 's' if wines|length > 1 else '' }}</p>
+
+<!-- Wine Grid -->
+<div class="row g-3">
+    {% for w in wines %}
+    {% set status = get_drinking_status(w.drink_from, w.drink_until, current_year) %}
+    {% set label, badge_class = DRINKING_STATUS_LABELS[status] %}
+    <div class="col-12 col-sm-6 col-lg-4">
+        <a href="{{ url_for('wine_detail', wine_id=w.id) }}" class="text-decoration-none">
+            <div class="card wine-card wine-list-card border-start-{{ w.color }}">
+                <div class="card-body d-flex gap-3">
+                    <!-- Photo -->
+                    <div class="wine-thumb">
+                        {% if w.photo_key %}
+                        <img src="{{ get_url(w.photo_key) }}" alt="{{ w.name }}" class="rounded">
+                        {% else %}
+                        <div class="wine-thumb-placeholder wine-color-bg-{{ w.color }}">
+                            <i class="bi bi-cup-straw"></i>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <!-- Info -->
+                    <div class="flex-fill min-width-0">
+                        <h6 class="mb-1 text-truncate text-body">{{ w.name }}</h6>
+                        <div class="small text-muted">
+                            {% if w.producer %}{{ w.producer }}{% endif %}
+                            {% if w.vintage %} &middot; {{ w.vintage }}{% endif %}
+                        </div>
+                        <div class="small text-muted">
+                            {% if w.appellation %}{{ w.appellation }}{% elif w.region %}{{ w.region }}{% endif %}
+                            {% if w.country and w.country != 'France' %} &middot; {{ w.country }}{% endif %}
+                        </div>
+                        <div class="mt-1 d-flex gap-1 flex-wrap">
+                            {% if w.vivino_rating %}
+                            <span class="badge bg-dark"><i class="bi bi-star-fill text-warning"></i> {{ w.vivino_rating }}</span>
+                            {% endif %}
+                            {% if status != 'unknown' %}
+                            <span class="badge bg-{{ badge_class }}">{{ label }}</span>
+                            {% endif %}
+                            <span class="badge bg-secondary">x{{ w.quantity }}</span>
+                            {% if w.purchase_price %}
+                            <span class="badge bg-secondary">{{ "%.0f"|format(w.purchase_price) }}&#8364;</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+{% if not wines %}
+<div class="text-center py-5 text-muted">
+    <i class="bi bi-inbox" style="font-size: 3rem;"></i>
+    <p class="mt-2">Aucun vin trouve.</p>
+    <a href="{{ url_for('add_wine') }}" class="btn btn-wine">
+        <i class="bi bi-plus-circle"></i> Ajouter un vin
+    </a>
+</div>
+{% endif %}
+{% endblock %}

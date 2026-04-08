@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}MaCave - Degustation{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-calendar-event"></i> Fenetres de degustation</h4>
+
+<!-- Status Groups -->
+{% set too_young = [] %}
+{% set ready = [] %}
+{% set declining = [] %}
+{% set past = [] %}
+
+{% for w in wines %}
+{% set status = get_drinking_status(w.drink_from, w.drink_until, current_year) %}
+{% if status in ['too_young', 'approaching'] %}
+    {% if too_young.append(w) %}{% endif %}
+{% elif status in ['ready', 'peak'] %}
+    {% if ready.append(w) %}{% endif %}
+{% elif status == 'declining' %}
+    {% if declining.append(w) %}{% endif %}
+{% elif status == 'past_peak' %}
+    {% if past.append(w) %}{% endif %}
+{% endif %}
+{% endfor %}
+
+<!-- Summary Cards -->
+<div class="row g-2 mb-3">
+    <div class="col-3">
+        <div class="card text-center border-info">
+            <div class="card-body py-2">
+                <div class="fs-4 text-info">{{ too_young|length }}</div>
+                <small>Trop jeunes</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-3">
+        <div class="card text-center border-success">
+            <div class="card-body py-2">
+                <div class="fs-4 text-success">{{ ready|length }}</div>
+                <small>A boire</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-3">
+        <div class="card text-center border-warning">
+            <div class="card-body py-2">
+                <div class="fs-4 text-warning">{{ declining|length }}</div>
+                <small>En declin</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-3">
+        <div class="card text-center border-danger">
+            <div class="card-body py-2">
+                <div class="fs-4 text-danger">{{ past|length }}</div>
+                <small>Depasses</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="card wine-card mb-3">
+    <div class="card-body">
+        <canvas id="timelineChart" style="height: {{ [wines|length * 35, 200] | max }}px;"></canvas>
+    </div>
+</div>
+
+<!-- Wine Lists by Status -->
+{% macro wine_group(title, icon, wines_list, badge_class) %}
+{% if wines_list %}
+<div class="card wine-card mb-3">
+    <div class="card-header"><i class="bi bi-{{ icon }}"></i> {{ title }} ({{ wines_list|length }})</div>
+    <div class="card-body">
+        {% for w in wines_list %}
+        {% set status = get_drinking_status(w.drink_from, w.drink_until, current_year) %}
+        {% set label, bc = DRINKING_STATUS_LABELS[status] %}
+        <a href="{{ url_for('wine_detail', wine_id=w.id) }}" class="d-flex justify-content-between align-items-center text-decoration-none text-body mb-2">
+            <span>
+                <span class="wine-color-dot wine-color-{{ w.color }}"></span>
+                {{ w.name }} {{ w.vintage or '' }}
+                {% if w.region %}<small class="text-muted">{{ w.region }}</small>{% endif %}
+            </span>
+            <div>
+                <span class="badge bg-{{ bc }}">{{ w.drink_from or '?' }} - {{ w.drink_until or '?' }}</span>
+                <span class="badge bg-secondary">x{{ w.quantity }}</span>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{{ wine_group("A boire maintenant", "check-circle", ready, "success") }}
+{{ wine_group("En declin", "exclamation-triangle", declining, "warning") }}
+{{ wine_group("Depasses", "x-circle", past, "danger") }}
+{{ wine_group("Trop jeunes", "hourglass-split", too_young, "info") }}
+
+{% if not wines %}
+<div class="text-center py-5 text-muted">
+    <i class="bi bi-calendar-x" style="font-size: 3rem;"></i>
+    <p class="mt-2">Aucun vin avec fenetre de degustation.</p>
+    <p>Ajoutez des dates "a boire de/jusqu'a" a vos vins.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const wines = {{ wines | list | tojson }};
+const currentYear = {{ current_year }};
+
+if (wines.length > 0) {
+    const colorMap = {
+        rouge: 'rgba(139, 26, 26, 0.7)',
+        blanc: 'rgba(197, 161, 78, 0.7)',
+        rose: 'rgba(219, 112, 147, 0.7)',
+        effervescent: 'rgba(218, 165, 32, 0.7)',
+        moelleux: 'rgba(212, 165, 116, 0.7)',
+    };
+
+    const allYears = wines.flatMap(w => [w.drink_from, w.drink_until].filter(Boolean));
+    const minYear = Math.min(...allYears, currentYear) - 1;
+    const maxYear = Math.max(...allYears, currentYear) + 2;
+
+    const labels = wines.map(w => `${w.name} ${w.vintage || ''}`);
+    const data = wines.map(w => {
+        const from = w.drink_from || minYear;
+        const until = w.drink_until || maxYear;
+        return [from, until];
+    });
+
+    const ctx = document.getElementById('timelineChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Fenetre de degustation',
+                data: data,
+                backgroundColor: wines.map(w => colorMap[w.color] || 'rgba(114, 47, 55, 0.7)'),
+                borderColor: wines.map(w => (colorMap[w.color] || 'rgba(114, 47, 55, 1)').replace('0.7', '1')),
+                borderWidth: 1,
+                borderSkipped: false,
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: {
+                    min: minYear,
+                    max: maxYear,
+                    ticks: { stepSize: 1 },
+                },
+                y: {
+                    ticks: { font: { size: 11 } }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                annotation: {
+                    annotations: {
+                        currentYearLine: {
+                            type: 'line',
+                            xMin: currentYear,
+                            xMax: currentYear,
+                            borderColor: '#722F37',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            label: {
+                                content: currentYear.toString(),
+                                display: true,
+                            }
+                        }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => {
+                            const [from, until] = ctx.raw;
+                            return `${from} - ${until}`;
+                        }
+                    }
+                }
+            },
+            onClick: (evt, elements) => {
+                if (elements.length > 0) {
+                    const idx = elements[0].index;
+                    const wine = wines[idx];
+                    window.location.href = `/wine/${wine.id}`;
+                }
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+data/
+wine_photos/
+*.db
+.DS_Store
+venv/
+.venv/

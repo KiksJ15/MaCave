@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% block title %}{{ wine.name }} - MaCave{% endblock %}
+
+{% block content %}
+{% set status = get_drinking_status(wine.drink_from, wine.drink_until, current_year) %}
+{% set label, badge_class = DRINKING_STATUS_LABELS[status] %}
+
+<nav aria-label="breadcrumb" class="mb-2">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="{{ url_for('cellar') }}">Ma Cave</a></li>
+        <li class="breadcrumb-item active">{{ wine.name }}</li>
+    </ol>
+</nav>
+
+<div class="row g-3">
+    <!-- Photo Column -->
+    <div class="col-md-4">
+        <div class="card wine-card">
+            <div class="card-body text-center">
+                {% if wine.photo_key %}
+                <img src="{{ get_url(wine.photo_key) }}" alt="{{ wine.name }}" class="img-fluid rounded" style="max-height: 400px;">
+                {% else %}
+                <div class="wine-detail-placeholder wine-color-bg-{{ wine.color }}">
+                    <i class="bi bi-cup-straw" style="font-size: 5rem;"></i>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Quantity -->
+        <div class="card wine-card mt-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Stock</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <button class="btn btn-sm btn-outline-danger qty-btn" data-change="-1" data-wine="{{ wine.id }}">
+                            <i class="bi bi-dash-lg"></i>
+                        </button>
+                        <span class="fs-4 fw-bold" id="qtyDisplay">{{ wine.quantity }}</span>
+                        <button class="btn btn-sm btn-outline-success qty-btn" data-change="1" data-wine="{{ wine.id }}">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="d-grid gap-2 mt-3">
+            <button class="btn btn-wine" data-bs-toggle="modal" data-bs-target="#editModal">
+                <i class="bi bi-pencil"></i> Modifier
+            </button>
+            {% if wine.vivino_url %}
+            <a href="{{ wine.vivino_url }}" target="_blank" class="btn btn-outline-secondary">
+                <i class="bi bi-box-arrow-up-right"></i> Voir sur Vivino
+            </a>
+            {% endif %}
+            <form method="POST" action="{{ url_for('delete_wine', wine_id=wine.id) }}" onsubmit="return confirm('Supprimer ce vin ?')">
+                <button type="submit" class="btn btn-outline-danger w-100">
+                    <i class="bi bi-trash"></i> Supprimer
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Details Column -->
+    <div class="col-md-8">
+        <h3>
+            <span class="wine-color-dot wine-color-{{ wine.color }}"></span>
+            {{ wine.name }}
+        </h3>
+        {% if wine.producer %}<p class="text-muted mb-1">{{ wine.producer }}</p>{% endif %}
+        <div class="d-flex gap-2 flex-wrap mb-3">
+            {% if wine.vintage %}<span class="badge bg-dark fs-6">{{ wine.vintage }}</span>{% endif %}
+            <span class="badge bg-{{ badge_class }} fs-6">{{ label }}</span>
+            {% if wine.vivino_rating %}
+            <span class="badge bg-dark fs-6"><i class="bi bi-star-fill text-warning"></i> {{ wine.vivino_rating }}/5
+                {% if wine.vivino_ratings_count %}<small>({{ wine.vivino_ratings_count }} avis)</small>{% endif %}
+            </span>
+            {% endif %}
+            {% if wine.personal_rating %}
+            <span class="badge bg-secondary fs-6"><i class="bi bi-heart-fill text-danger"></i> {{ wine.personal_rating }}/5</span>
+            {% endif %}
+        </div>
+
+        <!-- Origin -->
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-geo"></i> Origine</div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    {% if wine.appellation %}<tr><td class="text-muted">Appellation</td><td>{{ wine.appellation }}</td></tr>{% endif %}
+                    {% if wine.region %}<tr><td class="text-muted">Region</td><td>{{ wine.region }}{% if wine.sub_region %} &middot; {{ wine.sub_region }}{% endif %}</td></tr>{% endif %}
+                    <tr><td class="text-muted">Pays</td><td>{{ wine.country or 'France' }}</td></tr>
+                    {% if wine.wine_type %}<tr><td class="text-muted">Type</td><td>{{ wine.wine_type }}</td></tr>{% endif %}
+                    <tr><td class="text-muted">Couleur</td><td>{{ COLOR_LABELS.get(wine.color, wine.color) }}</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- Grapes -->
+        {% if wine.grape_varieties %}
+        {% set grapes = wine.grape_varieties | tojson | default('[]') %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-flower1"></i> Cepages</div>
+            <div class="card-body">
+                {% for g in (wine.grape_varieties | replace("'", '"') | default('[]', true)) %}
+                    {% if g is string %}
+                    <span class="badge bg-secondary me-1">{{ g }}</span>
+                    {% endif %}
+                {% endfor %}
+                <span id="grapesDisplay"></span>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Drinking Window -->
+        {% if wine.drink_from or wine.drink_until %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-calendar-range"></i> Fenetre de degustation</div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-2">
+                    <span>{{ wine.drink_from or '?' }}</span>
+                    <span class="fw-bold">{{ current_year }}</span>
+                    <span>{{ wine.drink_until or '?' }}</span>
+                </div>
+                {% if wine.drink_from and wine.drink_until %}
+                {% set total = wine.drink_until - wine.drink_from %}
+                {% set elapsed = current_year - wine.drink_from %}
+                {% set pct = [([elapsed / total * 100, 0] | max), 100] | min if total > 0 else 0 %}
+                <div class="progress" style="height: 8px;">
+                    <div class="progress-bar bg-{{ badge_class }}" style="width: {{ pct }}%"></div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Purchase -->
+        {% if wine.purchase_price or wine.purchase_date or wine.purchase_place %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-cart"></i> Achat</div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    {% if wine.purchase_price %}<tr><td class="text-muted">Prix</td><td>{{ "%.2f"|format(wine.purchase_price) }} &#8364;</td></tr>{% endif %}
+                    {% if wine.purchase_date %}<tr><td class="text-muted">Date</td><td>{{ wine.purchase_date }}</td></tr>{% endif %}
+                    {% if wine.purchase_place %}<tr><td class="text-muted">Lieu</td><td>{{ wine.purchase_place }}</td></tr>{% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Food Pairings -->
+        {% if wine.food_pairings %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-egg-fried"></i> Accords mets</div>
+            <div class="card-body">
+                <span id="pairingsDisplay"></span>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Notes -->
+        {% if wine.personal_notes %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-chat-text"></i> Notes</div>
+            <div class="card-body">{{ wine.personal_notes }}</div>
+        </div>
+        {% endif %}
+
+        <!-- Same Producer -->
+        {% if same_producer %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-collection"></i> Autres vins de {{ wine.producer }}</div>
+            <div class="card-body">
+                <div class="row g-2">
+                    {% for sp in same_producer %}
+                    <div class="col-12 col-sm-6">
+                        <a href="{{ url_for('wine_detail', wine_id=sp.id) }}" class="text-decoration-none">
+                            <div class="d-flex gap-2 align-items-center p-2 rounded wine-list-card">
+                                <span class="wine-color-dot wine-color-{{ sp.color }}"></span>
+                                <div class="flex-fill min-width-0">
+                                    <div class="text-truncate text-body fw-bold small">{{ sp.name }}</div>
+                                    <div class="small text-muted">
+                                        {% if sp.vintage %}{{ sp.vintage }}{% endif %}
+                                        {% if sp.appellation %} &middot; {{ sp.appellation }}{% endif %}
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    {% if sp.vivino_rating %}
+                                    <span class="badge bg-dark small"><i class="bi bi-star-fill text-warning"></i> {{ sp.vivino_rating }}</span>
+                                    {% endif %}
+                                    <span class="badge bg-secondary small">x{{ sp.quantity }}</span>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- History -->
+        {% if logs %}
+        <div class="card wine-card mb-3">
+            <div class="card-header"><i class="bi bi-clock-history"></i> Historique</div>
+            <div class="card-body">
+                {% for log in logs %}
+                <div class="d-flex justify-content-between small mb-1">
+                    <span>
+                        {% if log.action == 'added' %}<i class="bi bi-plus-circle text-success"></i>
+                        {% elif log.action == 'consumed' %}<i class="bi bi-cup-straw text-info"></i>
+                        {% elif log.action == 'opened' %}<i class="bi bi-door-open text-warning"></i>
+                        {% elif log.action == 'gifted' %}<i class="bi bi-gift text-primary"></i>
+                        {% else %}<i class="bi bi-dash-circle text-secondary"></i>{% endif %}
+                        {{ log.action }} ({{ log.quantity_change }})
+                        {% if log.tasting_notes %} &middot; {{ log.tasting_notes }}{% endif %}
+                        {% if log.occasion %} &middot; {{ log.occasion }}{% endif %}
+                    </span>
+                    <small class="text-muted">{{ log.logged_at[:10] }}</small>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('edit_wine', wine_id=wine.id) }}" enctype="multipart/form-data">
+                <div class="modal-header wine-navbar text-white">
+                    <h5 class="modal-title">Modifier {{ wine.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-8">
+                            <label class="form-label">Nom</label>
+                            <input type="text" class="form-control" name="name" value="{{ wine.name }}" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Millesime</label>
+                            <input type="number" class="form-control" name="vintage" value="{{ wine.vintage or '' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Producteur</label>
+                            <input type="text" class="form-control" name="producer" value="{{ wine.producer or '' }}">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label">Couleur</label>
+                            <select class="form-select" name="color">
+                                {% for c in ['rouge','blanc','rose','effervescent','moelleux'] %}
+                                <option value="{{ c }}" {% if wine.color == c %}selected{% endif %}>{{ COLOR_LABELS.get(c, c) }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label">Quantite</label>
+                            <input type="number" class="form-control" name="quantity" value="{{ wine.quantity }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Appellation</label>
+                            <input type="text" class="form-control" name="appellation" value="{{ wine.appellation or '' }}">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label">Region</label>
+                            <input type="text" class="form-control" name="region" value="{{ wine.region or '' }}">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label">Pays</label>
+                            <input type="text" class="form-control" name="country" value="{{ wine.country or 'France' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">A boire de</label>
+                            <input type="number" class="form-control" name="drink_from" value="{{ wine.drink_from or '' }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">A boire jusqu'a</label>
+                            <input type="number" class="form-control" name="drink_until" value="{{ wine.drink_until or '' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label">Prix achat</label>
+                            <input type="number" class="form-control" name="purchase_price" value="{{ wine.purchase_price or '' }}" step="0.01">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Date achat</label>
+                            <input type="date" class="form-control" name="purchase_date" value="{{ wine.purchase_date or '' }}">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Lieu achat</label>
+                            <input type="text" class="form-control" name="purchase_place" value="{{ wine.purchase_place or '' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label">Note Vivino</label>
+                            <input type="number" class="form-control" name="vivino_rating" value="{{ wine.vivino_rating or '' }}" step="0.1">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Ma note</label>
+                            <input type="number" class="form-control" name="personal_rating" value="{{ wine.personal_rating or '' }}" step="0.5">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Emplacement</label>
+                            <input type="text" class="form-control" name="cellar_location" value="{{ wine.cellar_location or '' }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-control" name="personal_notes" rows="3">{{ wine.personal_notes or '' }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nouvelle photo</label>
+                        <input type="file" class="form-control" name="photo_file" accept="image/*">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-wine">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Parse JSON arrays for display
+try {
+    const grapes = JSON.parse({{ wine.grape_varieties | tojson | default('[]') }});
+    if (grapes.length) {
+        document.getElementById('grapesDisplay').innerHTML = grapes.map(g => `<span class="badge bg-secondary me-1">${g}</span>`).join('');
+    }
+} catch(e) {}
+
+try {
+    const pairings = JSON.parse({{ wine.food_pairings | tojson | default('[]') }});
+    if (pairings.length) {
+        document.getElementById('pairingsDisplay').innerHTML = pairings.map(p => `<span class="badge bg-secondary me-1">${p}</span>`).join('');
+    }
+} catch(e) {}
+
+// Quantity buttons
+document.querySelectorAll('.qty-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const change = parseInt(btn.dataset.change);
+        const wineId = btn.dataset.wine;
+        const action = change > 0 ? 'added' : 'consumed';
+
+        let notes = '';
+        if (change < 0) {
+            notes = prompt('Notes de degustation (optionnel) :') || '';
+        }
+
+        const resp = await fetch(`/api/wine/${wineId}/quantity`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({change, action, notes})
+        });
+        const data = await resp.json();
+        if (data.quantity !== undefined) {
+            document.getElementById('qtyDisplay').textContent = data.quantity;
+        }
+    });
+});
+</script>
+{% endblock %}
